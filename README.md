@@ -154,16 +154,20 @@ record matched to a book item is found.
 
 ## Build & install in Zotero (8 and later)
 
-**Build the `.xpi`** (a plain zip of the plugin *contents*, not the folder, so
-`manifest.json` sits at the archive root), with exactly the seven files the
-served .xpi carries:
+**Build the `.xpi`** with Node (no dependencies). It's a plain zip of the plugin
+*contents*, not the folder, so `manifest.json` sits at the archive root, with
+exactly the seven files the served .xpi carries. Entries are stored with a fixed
+timestamp in sorted order, so the same files always give the same bytes:
 
 ```bash
-./package.sh
+node build.mjs                                 # writes ../citestamp-<version>.xpi, prints its sha256
+node build.mjs --verify citestamp-1.0.12.xpi   # compares a downloaded release file with a build of this tree
 ```
 
+`./package.sh` runs the same build.
+
 **Install:** Zotero → **Tools → Plugins** → gear menu → **Install Plugin From
-File…** → pick `citestamp-zotero.xpi`.
+File…** → pick `citestamp-<version>.xpi`.
 
 **Dev-load (live edits):** create a text file named after the plugin id
 (`citestamp@citestamp.com`) in your Zotero profile's `extensions/` directory
@@ -191,7 +195,7 @@ Zotero is a desktop GUI and can't run headless. On a machine with Zotero 8 or la
 
 ## Source of truth
 
-This repository mirrors the plugin source that ships in the published .xpi (install from https://citestamp.com/get; auto-updates from citestamp.com/zotero/updates.json). `package.sh` builds an .xpi with the same seven files as the served one (manifest.json, bootstrap.js, icon.png, content/, lib/, locale/); its zip metadata differs, so to check the shipped bytes, unzip the served .xpi and compare its files with this tree. The service behind it (citestamp.com) is not open source; its signed log is: https://github.com/citestamp/op-log
+This repository mirrors the plugin source that ships in the published .xpi (install from https://citestamp.com/get; auto-updates from citestamp.com/zotero/updates.json). `node build.mjs` builds the .xpi from this tree the way releases are built, so a build gives the release file byte for byte: download a release file (from its GitHub release or citestamp.com) and run `node build.mjs --verify <file>` on the matching commit. Release tags up to v1.0.12 don't rebuild exactly: each differs from its release file in one file (from v1.0.6 on, one comment character on line 12 of content/citestamp.js). The commit that added build.mjs rebuilds v1.0.12, and each later release tag rebuilds its own file. The service behind it (citestamp.com) is not open source; its signed log is: https://github.com/citestamp/op-log
 
 ## License
 

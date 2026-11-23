@@ -9,7 +9,7 @@
 // flow in the browser (server-side ORCID signing — never reimplemented here).
 //
 // We never say a citation is true / false / verified / fact-checked. We report
-// resolvability, recorded refutations, and retraction notices on the record:
+// resolvability, recorded refutations, and retraction notices on the record —
 // each checkable and sourced.
 
 var CiteStamp = {
