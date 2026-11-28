@@ -58,7 +58,12 @@ ceiling), the menu uses `Zotero.MenuManager`, which is Zotero 8+.
   the item has its journal, volume and pages, the check reads that issue's records
   at Crossref (since 1.0.9): the item's title there resolves it, a close title on
   its first page or a different work on that page reads as confirm, and a miss
-  there never reads as missing. A record the check resolves is read against the
+  there never reads as missing. When those reads settle nothing, the item's title
+  is searched once more at Crossref inside that journal (since 1.0.13), by its
+  ISSN (or its name when no ISSN turns up) and, when the item has a year, within a
+  year of it. Only a record in the item's volume (and issue, when it has one)
+  whose first page or article number is the item's first page counts, and a miss
+  there changes nothing. A record the check resolves is read against the
   item (since 1.0.10): a DOI's record against the item's title, year and
   creators, and a title found by search against its creators. A title with a word
   swapped, a year more than a year from every year the record carries (for a
@@ -99,7 +104,9 @@ Everything runs locally in Zotero. DOI/title queries go from your machine
 straight to OpenAlex / Crossref / DataCite / doi.org / CiteStamp's public graph, and a PubMed ID from
 an item's Extra field (when the item has no DOI) goes to PubMed (NCBI), the ID only, and for an item whose
 title found no clean match, its journal name, volume, issue, ISSN and year go to Crossref to read that issue
-(since 1.0.9); **nothing about your
+(since 1.0.9). When that doesn't settle it, the item's title, cut at 300 characters, goes to Crossref once more
+with that journal's ISSN (or its name when no ISSN turns up) and, when the item has a year, a year either side
+of it (since 1.0.13); **nothing about your
 library is posted to a CiteStamp server.** The only thing that ever leaves the
 plugin is an explicit, user-initiated ORCID-signed claim, and that happens in
 your browser, on the hosted claim page, not in the plugin.
@@ -214,3 +221,12 @@ node test/pool-core.test.mjs
 
 No address and one more try (1.0.12): no Crossref lookup carries an email, one Crossref request runs at a
 time, and a DOI whose first lookup got a 429 is asked again and resolves.
+
+```bash
+node test/fair-title-core.test.mjs
+```
+
+The title inside the journal (1.0.13): an item whose title search and issue reads find nothing is found by
+its title searched inside the journal, at the item's article number. The same title at another article
+number or in another volume isn't taken, an item with no date asks with no date filter, a search that never
+answers changes nothing, and the issue's listing is still read first.

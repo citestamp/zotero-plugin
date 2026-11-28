@@ -39,7 +39,7 @@ let failed = 0;
 function check(name, cond) { console.log((cond ? "  ok  - " : "  FAIL- ") + name); if (!cond) { failed++; } }
 
 (async () => {
-  check("version 1.7.2", Core.version === "1.7.2");
+  check("version 1.7.2", Core.version === "1.7.3");
   const dois = Array.from({ length: 6 }, (_, i) => "10.5555/zpool." + (3000 + i));
   const vs = await Promise.all(dois.map((d) => Core.checkOne({ doi: d, title: null }, { noGraph: true })));
   const cr = urls.filter((u) => u.startsWith("https://api.crossref.org"));

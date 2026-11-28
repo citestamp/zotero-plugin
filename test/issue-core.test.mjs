@@ -4,6 +4,8 @@
 // title search finds nothing: the issue's records at Crossref decide. The cited title there
 // is found; a different work on the cited page is confirm; a miss stays a no-match, never a
 // not-found; Crossref is never sent the title for it. Mocked network.
+// Core 1.7.3 (2026-11-28): when those reads settle nothing, one more read sends the title inside
+// the journal (fair-title-core.test.mjs).
 import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../lib/check-core.js", import.meta.url), "utf8");
 const plugin = readFileSync(new URL("../content/citestamp.js", import.meta.url), "utf8");
@@ -57,14 +59,16 @@ async function run() {
   check("a miss in the issue stays a no-match, never a not-found (" + v.status + ")", v.status === "no-match" && /Crossref returned 1 record for The Lancet 366\(9487\)/.test(v.notes.join(" ")));
   const issueUrls = urls.filter((u) => u.includes("container-title") || u.includes("/journals"));
   check("the year narrows the issue search", issueUrls.some((u) => decodeURIComponent(u).includes("from-pub-date:2004-01-01,until-pub-date:2006-12-31")));
-  check("the title never goes to Crossref for the issue", issueUrls.every((u) => !decodeURIComponent(u).toLowerCase().includes("prescription")));
+  check("the title never goes to Crossref in the issue reads", issueUrls.slice(0, -1).every((u) => !decodeURIComponent(u).toLowerCase().includes("prescription")));
+  // core 1.7.3 (2026-11-28): when those reads settle nothing, the last searches the title inside the journal's ISSN
+  check("then the title is searched inside the journal's ISSN, once", issueUrls.filter((u) => decodeURIComponent(u).includes(",article-number")).length === 1 && decodeURIComponent(issueUrls[issueUrls.length - 1]).includes("filter=issn:0140-6736,from-pub-date:2004-01-01,until-pub-date:2006-12-31&query.bibliographic=" + T));
   // an item with no journal fields whose title reads like a location never triggers an issue read (review 2026-11-13)
   urls.length = 0;
   const odd = { isRegularItem: () => true, getField: (n) => (n === "title" ? "Nature, 1(1), 1." : "") };
   const oref = plug.refFromItem(odd);
   await Core.checkOne(oref, {});
   check("a title that reads like a location is not one", !oref.loc && urls.every((u) => !u.includes("container-title") && !u.includes("/journals")));
-  check("version 1.7.2", Core.version === "1.7.2");
+  check("version 1.7.2", Core.version === "1.7.3");
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL OK");
   process.exit(failed ? 1 : 0);
 }
