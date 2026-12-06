@@ -110,7 +110,7 @@ var CiteStamp = {
             menuType: "menuitem",
             l10nID: "citestamp-itemmenu-check",
             onCommand: function (event, context) {
-              self.runCheckOnSelection(context);
+              self.runCheckOnSelection(context, event);
             },
           },
         ],
@@ -234,13 +234,20 @@ var CiteStamp = {
   // onAsyncRender resolves, and that attach is racy — sometimes the body (and
   // our content) is left orphaned and invisible. If it is not connected, attach
   // it into the live collapsible-section ourselves so the content displays.
+  // With one CiteStamp section in the window (Zotero 8-10, and Zotero 11 with
+  // one library tab) the body goes back into it, as it always has. Zotero 11
+  // can show several library tabs in one window, each with its own section, and
+  // nothing here says which tab a loose body came from, so with several
+  // sections we leave it to Zotero: a blank section is better than one tab
+  // showing another item's results.
   _attachIfNeeded: function (args) {
     try {
       var body = args && args.body;
       if (!body || body.isConnected) { return; }
-      var doc = (args && args.doc) || body.ownerDocument || Zotero.getMainWindow().document;
-      var cs = doc.querySelector('collapsible-section[data-pane*="citestamp"]');
-      if (cs) { cs.appendChild(body); }
+      var doc = (args && args.doc) || body.ownerDocument;
+      if (!doc || !doc.querySelectorAll) { return; }
+      var all = doc.querySelectorAll('collapsible-section[data-pane*="citestamp"]');
+      if (all.length === 1) { all[0].appendChild(body); }
     } catch (e) {}
   },
 
@@ -250,7 +257,8 @@ var CiteStamp = {
     var self = this;
     self._attachIfNeeded(args);
     try {
-      var w = Zotero.getMainWindow();
+      var d = (args && args.doc) || (args && args.body && args.body.ownerDocument);
+      var w = (d && d.defaultView) || Zotero.getMainWindow();
       if (w && w.setTimeout) { w.setTimeout(function () { self._attachIfNeeded(args); }, 150); }
     } catch (e) {}
   },
@@ -424,11 +432,18 @@ var CiteStamp = {
   // `context` is the MenuManager onCommand context. Its exact shape varies, so
   // we derive the selection and window defensively (prefer context.items, else
   // fall back to the active Zotero pane).
-  runCheckOnSelection: function (context) {
+  runCheckOnSelection: function (context, event) {
     var self = this;
-    var win = (Zotero.getMainWindow && Zotero.getMainWindow()) || null;
-    var pane = Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane();
+    // Zotero 11 can have several main windows: answer in the one the menu was
+    // opened from (the event's window), else the active pane's, else the main one.
+    var win = null;
+    try {
+      var t = event && event.target;
+      if (t && t.ownerDocument && t.ownerDocument.defaultView) { win = t.ownerDocument.defaultView; }
+    } catch (e) {}
+    var pane = (win && win.ZoteroPane) || (Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane());
     if (!win && pane && pane.document) { win = pane.document.defaultView; }
+    if (!win && Zotero.getMainWindow) { win = Zotero.getMainWindow(); }
 
     var items = [];
     if (context && context.items && context.items.length) { items = context.items; }

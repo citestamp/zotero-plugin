@@ -34,8 +34,12 @@ Worker can reach it, and there is no web DOM to inject into. So this is a
 dead). It runs in Zotero's **privileged JS context**, where `fetch` has no CORS
 constraint, so the citation-health logic runs entirely on the user's machine.
 It targets Zotero **8.0 and up** (`strict_min_version` `8.0`,
-`strict_max_version` a concrete `10.99.99`, Gecko 140 rejects a wildcard
-ceiling), the menu uses `Zotero.MenuManager`, which is Zotero 8+.
+`strict_max_version` `11.*`, the form Zotero's "Zotero 11 for Developers" page
+asks for; Zotero 10 and the Zotero 11 beta both install and update it). The
+menu uses `Zotero.MenuManager`, which is Zotero 8+. On Zotero 11 the plugin
+loads its own two scripts with `loadSubScriptWithOptions(url, { allowUnsafeURL:
+true })`, because Zotero 11 refuses plain `loadSubScript()` for files inside
+the .xpi once its temporary compatibility setting is switched off.
 
 ## Architecture: reuse, don't fork
 
@@ -106,10 +110,13 @@ an item's Extra field (when the item has no DOI) goes to PubMed (NCBI), the ID o
 title found no clean match, its journal name, volume, issue, ISSN and year go to Crossref to read that issue
 (since 1.0.9). When that doesn't settle it, the item's title, cut at 300 characters, goes to Crossref once more
 with that journal's ISSN (or its name when no ISSN turns up) and, when the item has a year, a year either side
-of it (since 1.0.13); **nothing about your
-library is posted to a CiteStamp server.** The only thing that ever leaves the
-plugin is an explicit, user-initiated ORCID-signed claim, and that happens in
-your browser, on the hosted claim page, not in the plugin.
+of it (since 1.0.13). The only thing the plugin sends a CiteStamp server is a
+DOI (the item's own, or that of the work its title and details matched), to
+read what CiteStamp's graph records about that work (citestamp.com/privacy says
+what that lookup keeps). Nothing else about your
+library goes to CiteStamp, and the plugin writes nothing there. An ORCID-signed
+claim happens only when you choose to make one, in your browser on the hosted
+claim page, not in the plugin.
 
 ## Entity
 
@@ -121,7 +128,7 @@ they only share a founder.)
 
 | File | Role |
 |------|------|
-| `manifest.json` | Zotero manifest (`applications.zotero`, id, version range 8.0–10.99.99) |
+| `manifest.json` | Zotero manifest (`applications.zotero`, id, version range 8.0 to 11.*) |
 | `bootstrap.js` | Lifecycle hooks; loads the core + controller; registers section + menu |
 | `lib/check-core.js` | Ported citation-health engine (keep in sync with `check-js.ts`) |
 | `content/citestamp.js` | Item-pane section + MenuManager context action + render |
@@ -129,6 +136,7 @@ they only share a founder.)
 | `locale/en-US/citestamp.ftl` | Item-pane + menu labels (Fluent, auto-registered) |
 | `icon.png` | Plugin-manager listing icon |
 | `test/check-core.test.mjs` | Node unit test for the ported core (mocked network) |
+| `test/zotero11-compat.test.mjs` | Node test for the Zotero 11 script loading, library tabs and windows (stand-ins, no Zotero) |
 
 ## Test the core (local, no Zotero)
 
@@ -230,3 +238,12 @@ The title inside the journal (1.0.13): an item whose title search and issue read
 its title searched inside the journal, at the item's article number. The same title at another article
 number or in another volume isn't taken, an item with no date asks with no date filter, a search that never
 answers changes nothing, and the issue's listing is still read first.
+
+```bash
+node test/zotero11-compat.test.mjs
+```
+
+Ready for Zotero 11 (1.0.14): the plugin's two scripts load with `allowUnsafeURL`, and plain `loadSubScript`
+is used only where the options form is missing. An item-pane body that came loose goes back into the window's
+one CiteStamp section as before; with several library tabs it goes into none of them, so one tab never shows
+another item's results. The menu answers in the window it was opened from.
