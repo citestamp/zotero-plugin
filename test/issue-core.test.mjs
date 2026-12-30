@@ -27,7 +27,7 @@ function fetch(url) {
   }
   if (u.includes("api.crossref.org/works/")) return res(404, {});
   if (u.includes("api.datacite.org")) return res(404, {});
-  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: "x", status: "DOI does not exist" }]);
+  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: decodeURIComponent(u.split("/ra/")[1]), status: "DOI does not exist" }]);
   if (u.includes("api.openalex.org")) return u.includes("/works/") ? res(404, {}) : res(200, { results: [] });
   if (u.includes("citestamp.com/api/v1/graph")) return res(404, {});
   return res(0, {});
@@ -68,7 +68,7 @@ async function run() {
   const oref = plug.refFromItem(odd);
   await Core.checkOne(oref, {});
   check("a title that reads like a location is not one", !oref.loc && urls.every((u) => !u.includes("container-title") && !u.includes("/journals")));
-  check("version 1.7.2", Core.version === "1.7.3");
+  check("version 1.7.4", Core.version === "1.7.4");
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL OK");
   process.exit(failed ? 1 : 0);
 }

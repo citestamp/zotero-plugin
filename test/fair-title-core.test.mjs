@@ -32,7 +32,7 @@ function fetch(url) {
   }
   if (u.includes("api.crossref.org/works/")) return res(404, {});
   if (u.includes("api.datacite.org")) return res(404, {});
-  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: "x", status: "DOI does not exist" }]);
+  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: decodeURIComponent(u.split("/ra/")[1]), status: "DOI does not exist" }]);
   if (u.includes("api.openalex.org")) return u.includes("/works/") ? res(404, {}) : res(200, { results: [] });
   if (u.includes("citestamp.com/api/v1/graph")) return res(404, {});
   return res(0, {});
@@ -51,6 +51,12 @@ async function one(m, fields) {
   return Core.checkOne(plug.refFromItem(itemOf(fields || FIELDS)), {});
 }
 async function run() {
+  const SICI = "10.1002/(SICI)1097-4679(199601)52:1<1::AID-JCLP1>3.0.CO;2-T";
+  for (const [field, doi] of [["10.1038/sdata.2016.18", null], ["https://doi.org/10.1038/sdata.2016.18", "10.1038/sdata.2016.18"], ["http://dx.doi.org/10.1038/sdata.2016.18", "10.1038/sdata.2016.18"],
+    ["doi: https://doi.org/10.1038/sdata.2016.18", "10.1038/sdata.2016.18"], ["www.doi.org/10.1038/sdata.2016.18", "10.1038/sdata.2016.18"], ["DOI:10.1038/SDATA.2016.18 ", "10.1038/sdata.2016.18"], ["https://doi.org/" + SICI, SICI.toLowerCase()], ["www.doi.org/" + SICI, SICI.toLowerCase()], ["doi: https://doi.org/" + SICI, SICI.toLowerCase()], ["https://doi.org/10.1038/sdata.2016.18?utm=a#details", "10.1038/sdata.2016.18"], ["n/a", ""]]) {
+    const read = plug.refFromItem(itemOf({ ...FIELDS, DOI: field })).doi;
+    check("DOI field " + field + " is read as " + read, read === (doi === "" ? null : doi || field)); // "" = the field holds no DOI
+  }
   let v = await one({});
   check("found on the journal article at the item's article number (" + v.status + ")", v.status === "ok" && v.resolvedVia === "crossref-issue" && v.work && v.work.doi === "10.1038/sdata.2016.18");
   const asked = inJournalUrls();
@@ -73,7 +79,7 @@ async function run() {
   const all = urls.map((u) => decodeURIComponent(u));
   const at = all.findIndex((u) => u.includes("from-pub-date:2016-03,until-pub-date:2016-03"));
   check("when the listing settles nothing, the in-journal read comes after it (" + v.status + ")", v.status === "ok" && at > -1 && all.findIndex((u) => u.includes(",article-number")) > at);
-  check("version 1.7.3", Core.version === "1.7.3");
+  check("version 1.7.4", Core.version === "1.7.4");
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL OK");
   process.exit(failed ? 1 : 0);
 }

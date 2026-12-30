@@ -78,7 +78,14 @@ the .xpi once its temporary compatibility setting is switched off.
   own limits (since 1.0.11), so checking a large selection doesn't send it all at
   once. Since 1.0.12 the lookups carry no CiteStamp address (Crossref's public pool,
   from your own connection), and a record lookup that gets no answer is asked once
-  more. Refutations and retraction come from CiteStamp's public, CORS-open graph endpoint with a bare
+  more. Since 1.0.15 an item reads as not found only when every source that answer
+  rests on was heard from: when one didn't answer, the item reads "couldn't check"
+  and the pane names the source. An item that resolves while Crossref is silent says
+  that its retraction notices weren't read. The DOI is read out of the field the way
+  people fill it in (a doi.org address, a percent-encoded link, a "?..." or "#..."
+  after it, words after it), a DOI kept in Extra is read when the field is empty, and
+  doi.org is asked for the DOI as it was written before it is called unregistered.
+  Refutations and retraction come from CiteStamp's public, CORS-open graph endpoint with a bare
   identifier.
 - **`content/citestamp.js`** is the controller. Two surfaces:
   1. an **item-pane section** (`Zotero.ItemPaneManager.registerSection`) that
@@ -110,7 +117,8 @@ an item's Extra field (when the item has no DOI) goes to PubMed (NCBI), the ID o
 title found no clean match, its journal name, volume, issue, ISSN and year go to Crossref to read that issue
 (since 1.0.9). When that doesn't settle it, the item's title, cut at 300 characters, goes to Crossref once more
 with that journal's ISSN (or its name when no ISSN turns up) and, when the item has a year, a year either side
-of it (since 1.0.13). The only thing the plugin sends a CiteStamp server is a
+of it (since 1.0.13). When the item's DOI isn't registered with any agency and OpenAlex doesn't
+answer the search for its title, that title and the item's year go to DataCite's search (since 1.0.15). The only thing the plugin sends a CiteStamp server is a
 DOI (the item's own, or that of the work its title and details matched), to
 read what CiteStamp's graph records about that work (citestamp.com/privacy says
 what that lookup keeps). Nothing else about your
@@ -136,6 +144,8 @@ they only share a founder.)
 | `locale/en-US/citestamp.ftl` | Item-pane + menu labels (Fluent, auto-registered) |
 | `icon.png` | Plugin-manager listing icon |
 | `test/check-core.test.mjs` | Node unit test for the ported core (mocked network) |
+| `test/doi-reading-core.test.mjs` | Node test for reading a DOI field the ways people fill it in |
+| `test/item-messages.test.mjs` | Node test for what the item pane and the many-items message say |
 | `test/zotero11-compat.test.mjs` | Node test for the Zotero 11 script loading, library tabs and windows (stand-ins, no Zotero) |
 
 ## Test the core (local, no Zotero)
@@ -247,3 +257,13 @@ Ready for Zotero 11 (1.0.14): the plugin's two scripts load with `allowUnsafeURL
 is used only where the options form is missing. An item-pane body that came loose goes back into the window's
 one CiteStamp section as before; with several library tabs it goes into none of them, so one tab never shows
 another item's results. The menu answers in the window it was opened from.
+
+```bash
+node test/doi-reading-core.test.mjs
+node test/item-messages.test.mjs
+```
+
+A source that doesn't answer (1.0.15): with one registry silent, an item whose DOI isn't registered reads
+"couldn't check", never "not found". With Crossref silent, an item that resolves says its retraction notices
+weren't read, in the pane and in the many-items message. A DOI field holding an address, a percent-encoded
+link, or words after the DOI is read as the DOI, and so is a DOI kept in Extra.

@@ -193,7 +193,7 @@ function mockFetch(url) {
   if (has("doi.org/ra/")) {
     if (has("10.1111/alldown")) { return res(503, {}); }      // the whole lookup chain is down
     if (has("10.11501/3307395")) { return res(200, [{ DOI: "10.11501/3307395", RA: "JaLC" }]); }
-    return res(200, [{ DOI: "x", status: "DOI does not exist" }]);
+    return res(200, [{ DOI: decodeURIComponent(url.split("/ra/")[1]), status: "DOI does not exist" }]);
   }
 
   return res(0, {});
@@ -341,7 +341,8 @@ async function run() {
   check("outage doi: unchecked flag", allDown.unchecked === true);
   check("outage doi: status unchecked, NOT does-not-resolve", allDown.status === "unchecked");
   // ...but when the registries of record (Crossref + DataCite) both ANSWER
-  // "not found", an OpenAlex-only outage does not soften the negative verdict.
+  // "not found", an OpenAlex-only outage does not soften the negative verdict (with a
+  // title, DataCite's search stands in for OpenAlex's: registry-silent-engine-1230.test.ts).
   const oaDown = await Core.checkOne({ doi: "10.1/oadown", title: null });
   check("oa-only outage: registries answered, still does-not-resolve", oaDown.status === "does-not-resolve");
   check("oa-only outage: not unchecked", oaDown.unchecked === false);
@@ -470,10 +471,10 @@ async function run() {
   check("throw: status unchecked, not ok", malformed.status === "unchecked" && malformed.resolved === false);
   // ---- engine 1.6.6 port (2026-11-02 audit, A07) ----
   // an unregistered DOI whose title search throws after a gate began filling a
-  // match (an exact-title candidate whose DOI cannot be read) is does-not-resolve,
-  // never ok, and keeps no part of the match
+  // match (an exact-title candidate whose DOI cannot be read) is couldn't check (1.7.4:
+  // the searches a miss rests on did not finish), never ok, and keeps no part of the match
   const partial = await Core.checkOne({ doi: "10.1/unreg-throws", title: "Throwing candidate exact title study" });
-  check("A07: does-not-resolve, not ok", partial.status === "does-not-resolve" && partial.resolved === false);
+  check("A07: unchecked, not ok", partial.status === "unchecked" && partial.resolved === false);
   check("A07: no partial work or suggestion kept", partial.work === null && partial.suggestion === null);
   check("A07: the note says the check stopped, dated", /check stopped on an error before it finished, so no corrected DOI can be suggested \(checked \d{4}-\d{2}-\d{2}\)/.test(partial.notes.join(" ")));
   const readable = await Core.checkOne({ doi: "10.1/unreg-readable", title: "Readable candidate exact title study" });
@@ -502,7 +503,7 @@ async function run() {
   const before = pubmedAsked;
   await Core.checkOne({ doi: "10.1/good", pmid: "11111", title: null });
   check("pubmed: a DOI in the item skips PubMed", pubmedAsked === before);
-  check("version: port 1.7.2", Core.version === "1.7.3");
+  check("version 1.7.4", Core.version === "1.7.4");
 
   console.log("");
   if (failures) { console.log(failures + " FAILED"); process.exit(1); }

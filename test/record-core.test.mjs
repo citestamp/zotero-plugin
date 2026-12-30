@@ -28,7 +28,7 @@ function fetch(url) {
     return cr.has(d) ? res(200, { message: cr.get(d) }) : res(404, {});
   }
   if (u.includes("api.datacite.org")) return res(404, {});
-  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: "x", status: "DOI does not exist" }]);
+  if (u.includes("doi.org/ra/")) return res(200, [{ DOI: decodeURIComponent(u.split("/ra/")[1]), status: "DOI does not exist" }]);
   if (u.includes("citestamp.com/api/v1/graph")) return res(404, {});
   return res(0, {});
 }
@@ -64,7 +64,7 @@ const cvprItem = (o = {}) => item({ fields: { title: o.title || CVPR_T, DOI: "10
 const BANNED = /\bfake\b|fabricat|made up|does not exist|doesn't exist|\bverified\b/i;
 
 async function main() {
-  check("version: core 1.7.0", Core.version === "1.7.3");
+  check("version 1.7.4", Core.version === "1.7.4");
 
   const ref = plug.refFromItem(cvprItem());
   check("refFromItem carries creators, year and type, never ref.year", JSON.stringify(ref.authors) === '["Writer","Critic"]' && ref.citedYear === 2023 && ref.itemType === "journalArticle" && ref.year === undefined);

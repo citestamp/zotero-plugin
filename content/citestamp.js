@@ -156,17 +156,24 @@ var CiteStamp = {
     if (!item || !item.isRegularItem || !item.isRegularItem()) { return null; }
     var doi = "";
     try { doi = item.getField("DOI") || ""; } catch (e) { doi = ""; }
+    var extra = "";
+    try { extra = item.getField("extra") || ""; } catch (e) { extra = ""; }
+    // an item type with no DOI field keeps it in Extra, on a line of its own: "DOI: 10...." (1.0.15)
+    var extraDoi = /(?:^|\n)\s*DOI:\s*(\S*10\.\d{4,}\/\S+)/i.exec(extra);
+    if (/^\W*(?:n\s*\/?\s*a|none|no doi)?\W*$/i.test(doi)) { doi = ""; }
+    if (!doi && extraDoi) { doi = extraDoi[1]; }
+    // the field may hold the DOI's address, which no registry knows as a DOI (1.0.15)
+    // (and may be percent-encoded, or hold a character that ends a DOI in most text: kept as written too)
+    var written = doi ? CiteStampCheckCore.doiAsWritten(doi) : null;
+    if (doi) { doi = CiteStampCheckCore.bareDoi(doi); }
     var title = "";
     try { title = item.getField("title") || ""; } catch (e) { title = ""; }
     // Zotero's PubMed import writes "PMID: <id>" into Extra; it is read when the item has no DOI (1.0.8)
-    var extra = "";
-    try { extra = item.getField("extra") || ""; } catch (e) { extra = ""; }
-    // an item type with no DOI field may keep "DOI: ..." in Extra: that item is not a PubMed-only one
-    var extraDoi = /(^|\n)\s*DOI:\s*10\./i.test(extra);
-    var pmid = (!doi && extra && !extraDoi) ? CiteStampCheckCore.findPmid(extra) : null;
+    var pmid = (!doi && extra) ? CiteStampCheckCore.findPmid(extra) : null;
     if (!doi && !title && !pmid) { return null; }
     var ref = { key: null, doi: doi ? doi.toLowerCase() : null, title: title || null, raw: title || doi || ("PMID " + pmid) };
     if (pmid) { ref.pmid = pmid; }
+    if (written) { ref.doiWritten = written; }
     // the item's journal, volume, issue and pages: when no title matched cleanly, the check
     // reads that issue's records at Crossref (core 1.6.0)
     var loc = this.locFromItem(item);
@@ -364,10 +371,10 @@ var CiteStamp = {
 
     var head, color;
     if (v.pubmedNowhere) { head = "The item's PubMed ID doesn't lead to " + (ref.title ? "this work" : "a work") + ". Check the PubMed ID."; color = "#b26a00"; }
-    else if (v.status === "unchecked") { head = "Couldn't check — the lookup services did not answer. Try again."; color = "#b26a00"; }
+    else if (v.status === "unchecked") { head = "Couldn't check — a lookup service did not answer. Try again."; color = "#b26a00"; }
     else if (v.status === "no-match") { head = "No confident match in the title search — not verified."; color = "#b26a00"; }
-    else if (!v.resolved && v.inGraph) { head = "Not in the major open databases — but it is in the CiteStamp graph."; color = "#b26a00"; }
-    else if (!v.resolved) { head = "Could not find this reference in the open databases or the CiteStamp graph."; color = "#b26a00"; }
+    else if (!v.resolved && v.inGraph) { head = v.unanswered && v.unanswered.length ? "This DOI is in the CiteStamp graph, but it isn't registered." : "Not in the major open databases — but it is in the CiteStamp graph."; color = "#b26a00"; }
+    else if (!v.resolved) { head = "Could not find this reference in the open databases" + (v.graphAnswered ? " or the CiteStamp graph." : "."); color = "#b26a00"; }
     else if (v.status === "marked-retracted") {
       var lab = CiteStampCheckCore.markedLabel(v);
       head = lab.charAt(0).toUpperCase() + lab.slice(1) + ".";
@@ -394,6 +401,9 @@ var CiteStamp = {
     // provenance line below STAY — detection unchanged, no-news line gone.
     var prov = CiteStampCheckCore.provenanceLine(v.publisherEvent) || CiteStampCheckCore.markingOrigin(v);
     if (prov) { body.appendChild(this._p(doc, prov, { small: true, dim: true })); }
+    if (CiteStampCheckCore.noticeUnread(v)) {
+      body.appendChild(this._p(doc, "Crossref did not answer, so its retraction notices were not read for this item. Check it again later.", { small: true, color: "#b26a00" }));
+    }
     if (v.refutations > 0 && v.refutationSources && v.refutationSources.length) {
       body.appendChild(this._p(doc, "Recorded by: " + v.refutationSources.join(", "), { small: true, dim: true }));
     }
@@ -423,7 +433,7 @@ var CiteStamp = {
     if (ref.doi) {
       body.appendChild(this._link(doc, "Claim / sign your work on citestamp.com →", "https://citestamp.com/claim?paper=" + encodeURIComponent(ref.doi)));
     }
-    body.appendChild(this._p(doc, "Checked in Zotero — your library is never sent to CiteStamp.", { small: true, dim: true }));
+    body.appendChild(this._p(doc, "Checked in Zotero. Your library is never uploaded. Each DOI is looked up on its own, in CiteStamp's public graph too.", { small: true, dim: true }));
   },
 
 
@@ -480,6 +490,7 @@ var CiteStamp = {
   summarize: function (window, verdicts, skipped) {
     var counts = { resolved: 0, unresolved: 0, noMatch: 0, unchecked: 0, refuted: 0, retracted: 0, weak: 0, mismatch: 0, fredFailed: 0 };
     var flagged = [];
+    var unread = [];
     for (var i = 0; i < verdicts.length; i++) {
       var v = verdicts[i];
       if (!v) { continue; }
@@ -499,14 +510,25 @@ var CiteStamp = {
       var label = (v.work && v.work.title) || (v.ref && (v.ref.title || v.ref.doi)) || "(untitled)";
       if (label.length > 70) { label = label.slice(0, 67) + "…"; }
       if (v.pubmedNowhere) { flagged.push("• the item's PubMed ID doesn't lead to this work: " + label); }
-      else if (v.status === "unchecked") { flagged.push("• couldn't check (lookup services did not answer): " + label); }
-      else if (v.status === "no-match") { flagged.push("• no confident match in the title search: " + label); }
+      else if (v.status === "unchecked") { flagged.push((v.doiUnregistered
+        ? "• couldn't check (its DOI isn't registered, but a lookup for the work did not answer): "
+        : "• couldn't check (a lookup service did not answer): ") + label); }
+      else if (v.status === "no-match") { flagged.push("• no confident match in the title search" + (v.unanswered && v.unanswered.length ? " (one lookup did not answer)" : "") + ": " + label); }
       else if (!v.resolved) { flagged.push("• " + (v.inGraph ? "in CiteStamp graph only" : "not found anywhere we checked") + ": " + label); }
       else if (v.status === "marked-retracted") { flagged.push("• marked retracted (best-effort): " + label); }
       else if (v.refutations > 0) { flagged.push("• " + v.refutations + " recorded refutation(s): " + label); }
       else if (v.fredFailed > 0) { flagged.push("• " + v.fredFailed + " failed replication(s) recorded (FORRT): " + label); }
       else if (v.status === "doi-title-mismatch") { flagged.push("• DOI and cited title disagree — check which you meant: " + label); }
       else if (v.status === "needs-attention") { flagged.push("• weak match — confirm: " + label); }
+      // a notice short of a retraction, or notices that were not read: said even when the item resolves
+      if (v.resolved && v.retracted !== "marked" && v.publisherEvent && v.publisherEvent.type === "expression_of_concern") { flagged.push("• an expression of concern is on record: " + label); }
+      else if (CiteStampCheckCore.noticeUnread(v)) { unread.push(label); }
+    }
+
+    // one line for all of them, after what needs a look on its own account
+    if (unread.length) {
+      flagged.push("• retraction notices not read (Crossref did not answer), so check again later: " + unread.slice(0, 3).join("; ") +
+        (unread.length > 3 ? " and " + (unread.length - 3) + " more" : ""));
     }
 
     var lines = [];
@@ -526,7 +548,7 @@ var CiteStamp = {
       for (var j = 0; j < flagged.length; j++) { lines.push(flagged[j]); }
     }
     lines.push("");
-    lines.push("Checked in Zotero — your library is never sent to CiteStamp.");
+    lines.push("Checked in Zotero. Your library is never uploaded. Each DOI is looked up on its own, in CiteStamp's public graph too.");
 
     this.alert(window, lines.join("\n"));
   },
