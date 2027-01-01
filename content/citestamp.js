@@ -370,8 +370,8 @@ var CiteStamp = {
     while (body.firstChild) { body.removeChild(body.firstChild); }
 
     var head, color;
-    if (v.pubmedNowhere) { head = "The item's PubMed ID doesn't lead to " + (ref.title ? "this work" : "a work") + ". Check the PubMed ID."; color = "#b26a00"; }
-    else if (v.status === "unchecked") { head = "Couldn't check — a lookup service did not answer. Try again."; color = "#b26a00"; }
+    if (v.pubmedNowhere && v.status !== "unchecked") { head = "The item's PubMed ID doesn't lead to " + (ref.title ? "this work" : "a work") + ". Check the PubMed ID."; color = "#b26a00"; }
+    else if (v.status === "unchecked") { var open = CiteStampCheckCore.uncheckedLine(v); head = open.charAt(0).toUpperCase() + open.slice(1) + "."; color = "#b26a00"; }
     else if (v.status === "no-match") { head = "No confident match in the title search — not verified."; color = "#b26a00"; }
     else if (!v.resolved && v.inGraph) { head = v.unanswered && v.unanswered.length ? "This DOI is in the CiteStamp graph, but it isn't registered." : "Not in the major open databases — but it is in the CiteStamp graph."; color = "#b26a00"; }
     else if (!v.resolved) { head = "Could not find this reference in the open databases" + (v.graphAnswered ? " or the CiteStamp graph." : "."); color = "#b26a00"; }
@@ -401,8 +401,15 @@ var CiteStamp = {
     // provenance line below STAY — detection unchanged, no-news line gone.
     var prov = CiteStampCheckCore.provenanceLine(v.publisherEvent) || CiteStampCheckCore.markingOrigin(v);
     if (prov) { body.appendChild(this._p(doc, prov, { small: true, dim: true })); }
+    // the matched record is a notice about another work, or a version that replaced a withdrawn one (core 1.7.5)
+    if (v.resolved && v.retracted !== "marked" && v.noticeFor) {
+      body.appendChild(this._p(doc, "This record " + CiteStampCheckCore.noticeForLine(v.noticeFor) + ".", { small: true, color: "#b26a00" }));
+    }
     if (CiteStampCheckCore.noticeUnread(v)) {
-      body.appendChild(this._p(doc, "Crossref did not answer, so its retraction notices were not read for this item. Check it again later.", { small: true, color: "#b26a00" }));
+      body.appendChild(this._p(doc, CiteStampCheckCore.noticeUnreadLine(v), { small: true, color: "#b26a00" }));
+    }
+    if (v.graphOpen) {
+      body.appendChild(this._p(doc, "CiteStamp's graph did not answer, so recorded refutations were not looked up. Check it again later.", { small: true, color: "#b26a00" }));
     }
     if (v.refutations > 0 && v.refutationSources && v.refutationSources.length) {
       body.appendChild(this._p(doc, "Recorded by: " + v.refutationSources.join(", "), { small: true, dim: true }));
@@ -509,25 +516,28 @@ var CiteStamp = {
 
       var label = (v.work && v.work.title) || (v.ref && (v.ref.title || v.ref.doi)) || "(untitled)";
       if (label.length > 70) { label = label.slice(0, 67) + "…"; }
-      if (v.pubmedNowhere) { flagged.push("• the item's PubMed ID doesn't lead to this work: " + label); }
-      else if (v.status === "unchecked") { flagged.push((v.doiUnregistered
-        ? "• couldn't check (its DOI isn't registered, but a lookup for the work did not answer): "
-        : "• couldn't check (a lookup service did not answer): ") + label); }
-      else if (v.status === "no-match") { flagged.push("• no confident match in the title search" + (v.unanswered && v.unanswered.length ? " (one lookup did not answer)" : "") + ": " + label); }
+      if (v.pubmedNowhere && v.status !== "unchecked") { flagged.push("• the item's PubMed ID doesn't lead to this work: " + label); }
+      else if (v.status === "unchecked") { flagged.push((v.doiUnregistered && (v.unanswered || []).length
+        ? "• couldn't check (its DOI isn't registered, but " + ((v.unanswered || []).join(" and ") || "a lookup for the work") + " " + ((v.unanswered || []).length === 1 && v.unansweredWhy[0] ? v.unansweredWhy[0] : "did not answer") + "): "
+        : "• " + CiteStampCheckCore.uncheckedLine(v) + ": ") + label); }
+      else if (v.status === "no-match") { flagged.push("• no confident match in the title search" + (v.unanswered && v.unanswered.length ? " (" + CiteStampCheckCore.howFailed(v) + ")" : "") + ": " + label); }
       else if (!v.resolved) { flagged.push("• " + (v.inGraph ? "in CiteStamp graph only" : "not found anywhere we checked") + ": " + label); }
-      else if (v.status === "marked-retracted") { flagged.push("• marked retracted (best-effort): " + label); }
+      else if (v.status === "marked-retracted") { flagged.push("• " + CiteStampCheckCore.markedLabel(v) + ": " + label); }
       else if (v.refutations > 0) { flagged.push("• " + v.refutations + " recorded refutation(s): " + label); }
       else if (v.fredFailed > 0) { flagged.push("• " + v.fredFailed + " failed replication(s) recorded (FORRT): " + label); }
       else if (v.status === "doi-title-mismatch") { flagged.push("• DOI and cited title disagree — check which you meant: " + label); }
       else if (v.status === "needs-attention") { flagged.push("• weak match — confirm: " + label); }
       // a notice short of a retraction, or notices that were not read: said even when the item resolves
       if (v.resolved && v.retracted !== "marked" && v.publisherEvent && v.publisherEvent.type === "expression_of_concern") { flagged.push("• an expression of concern is on record: " + label); }
+      else if (v.resolved && v.retracted !== "marked" && v.noticeFor) { flagged.push("• the matched record " + CiteStampCheckCore.noticeForLine(v.noticeFor) + ": " + label); }
       else if (CiteStampCheckCore.noticeUnread(v)) { unread.push(label); }
     }
 
+    var graphOpen = verdicts.filter(function (x) { return x && x.graphOpen; }).length;
+    if (graphOpen) { flagged.push("• recorded refutations not looked up for " + graphOpen + (graphOpen === 1 ? " item" : " items") + " (CiteStamp's graph did not answer), so check again later"); }
     // one line for all of them, after what needs a look on its own account
     if (unread.length) {
-      flagged.push("• retraction notices not read (Crossref did not answer), so check again later: " + unread.slice(0, 3).join("; ") +
+      flagged.push("• retraction notices not read at Crossref, so check again later: " + unread.slice(0, 3).join("; ") +
         (unread.length > 3 ? " and " + (unread.length - 3) + " more" : ""));
     }
 

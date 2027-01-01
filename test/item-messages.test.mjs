@@ -47,7 +47,7 @@ async function look(crossref, fields = { DOI, title: T }) {
   return { ref, v, pane: text(body), list: p.said };
 }
 
-const UNREAD = /retraction notices were not read/, LISTED = /retraction notices not read \(Crossref did not answer\), so check again later: Sleep/;
+const UNREAD = /retraction notices were not read/, LISTED = /retraction notices not read at Crossref, so check again later: Sleep/;
 let r = await look({});
 check("everything answered: resolves, and no line about notices", r.v.resolved && !UNREAD.test(r.pane) && !LISTED.test(r.list), r);
 check("everything answered: nothing needs a look", !/Needs a look/.test(r.list), r.list);

@@ -49,7 +49,7 @@ function peak(ts) {
 }
 
 (async () => {
-  check("version 1.7.4", Core.version === "1.7.4");
+  check("version 1.7.5", Core.version === "1.7.5");
 
   // 20 items with DOIs, all checked at once, OpenAlex out
   const dois = Array.from({ length: 20 }, (_, i) => "10.5555/pace." + (1000 + i));

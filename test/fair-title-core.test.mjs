@@ -79,7 +79,7 @@ async function run() {
   const all = urls.map((u) => decodeURIComponent(u));
   const at = all.findIndex((u) => u.includes("from-pub-date:2016-03,until-pub-date:2016-03"));
   check("when the listing settles nothing, the in-journal read comes after it (" + v.status + ")", v.status === "ok" && at > -1 && all.findIndex((u) => u.includes(",article-number")) > at);
-  check("version 1.7.4", Core.version === "1.7.4");
+  check("version 1.7.5", Core.version === "1.7.5");
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL OK");
   process.exit(failed ? 1 : 0);
 }

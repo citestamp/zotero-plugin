@@ -85,6 +85,14 @@ the .xpi once its temporary compatibility setting is switched off.
   people fill it in (a doi.org address, a percent-encoded link, a "?..." or "#..."
   after it, words after it), a DOI kept in Extra is read when the field is empty, and
   doi.org is asked for the DOI as it was written before it is called unregistered.
+  Since 1.0.16 a title found by search is read against the item's year too, and when
+  several works share the title, the year picks one or the pane names up to three of them
+  and says which are marked retracted. A notice is said of the work it is about: an item matched
+  to a retraction notice is followed to the paper, and a record that carries a notice for
+  another work says which. The item's first creator is compared with the record's, and
+  titles and names outside the Latin alphabet are compared by their own letters. When a
+  check can't be made, the pane names the source that failed first, and it says so when
+  CiteStamp's graph didn't answer.
   Refutations and retraction come from CiteStamp's public, CORS-open graph endpoint with a bare
   identifier.
 - **`content/citestamp.js`** is the controller. Two surfaces:
@@ -118,7 +126,9 @@ title found no clean match, its journal name, volume, issue, ISSN and year go to
 (since 1.0.9). When that doesn't settle it, the item's title, cut at 300 characters, goes to Crossref once more
 with that journal's ISSN (or its name when no ISSN turns up) and, when the item has a year, a year either side
 of it (since 1.0.13). When the item's DOI isn't registered with any agency and OpenAlex doesn't
-answer the search for its title, that title and the item's year go to DataCite's search (since 1.0.15). The only thing the plugin sends a CiteStamp server is a
+answer the search for its title, that title and the item's year go to DataCite's search (since 1.0.15). When several works
+share the item's title, or the record it matched carries a notice for another work, those works' DOIs are
+looked up at Crossref (since 1.0.16). The only thing the plugin sends a CiteStamp server is a
 DOI (the item's own, or that of the work its title and details matched), to
 read what CiteStamp's graph records about that work (citestamp.com/privacy says
 what that lookup keeps). Nothing else about your
@@ -146,6 +156,7 @@ they only share a founder.)
 | `test/check-core.test.mjs` | Node unit test for the ported core (mocked network) |
 | `test/doi-reading-core.test.mjs` | Node test for reading a DOI field the ways people fill it in |
 | `test/item-messages.test.mjs` | Node test for what the item pane and the many-items message say |
+| `test/engine-197-core.test.mjs` | Node test for notices, years, shared titles and which source is named |
 | `test/zotero11-compat.test.mjs` | Node test for the Zotero 11 script loading, library tabs and windows (stand-ins, no Zotero) |
 
 ## Test the core (local, no Zotero)
@@ -267,3 +278,13 @@ A source that doesn't answer (1.0.15): with one registry silent, an item whose D
 "couldn't check", never "not found". With Crossref silent, an item that resolves says its retraction notices
 weren't read, in the pane and in the many-items message. A DOI field holding an address, a percent-encoded
 link, or words after the DOI is read as the DOI, and so is a DOI kept in Extra.
+
+```bash
+node test/engine-197-core.test.mjs
+```
+
+Notices, years and shared titles (1.0.16): an item whose title matches a work from another year (more than one
+year off) reads as confirm, and so does one whose title several works share when the year doesn't pick one. A notice, or a
+version that replaced a withdrawn one, isn't called retracted itself, and an item matched to the notice leads
+to the paper. A mistyped PubMed ID doesn't pass its own paper's retraction to the item. A source that didn't
+answer is named first.
